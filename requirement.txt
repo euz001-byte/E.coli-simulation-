@@ -1,0 +1,7 @@
+Download those Python repositories:
+
+fastapi
+uvicorn
+numpy
+matplotlib
+pydantic

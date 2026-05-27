@@ -1,0 +1,118 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <title>E. coli 虚拟培养系统</title>
+    <style>
+        body { font-family: 'Helvetica Neue', Helvetica, Arial, sans-serif; background-color: #f7f9fb; color: #333; margin: 0; padding: 30px; display: flex; justify-content: center; }
+        .container { display: flex; width: 1000px; gap: 30px; background: #fff; padding: 30px; border-radius: 12px; box-shadow: 0 4px 20px rgba(0,0,0,0.05); }
+        .panel { flex: 1; }
+        h1 { font-size: 24px; border-bottom: 2px solid #e1e8ed; padding-bottom: 10px; margin-top: 0; }
+        .input-group { margin-bottom: 15px; }
+        label { display: block; font-weight: 600; font-size: 14px; margin-bottom: 6px; color: #555; }
+        input, select { width: 100%; padding: 10px; border: 1px solid #ccd6dd; border-radius: 6px; box-sizing: border-box; font-size: 15px; }
+        button { width: 100%; padding: 14px; background-color: #2a9d8f; color: white; border: none; border-radius: 6px; font-size: 16px; font-weight: bold; cursor: pointer; transition: background 0.3s; margin-top: 10px; }
+        button:hover { background-color: #21867a; }
+        .result-box { text-align: center; border: 2px dashed #ccd6dd; border-radius: 8px; min-height: 400px; display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 20px; background: #fafbfc; }
+        .stats { background: #e8f4f8; padding: 15px; border-radius: 6px; margin-bottom: 20px; text-align: left; width: 90%; display: none; font-size: 14px; color: #0056b3; }
+        img { max-width: 100%; border-radius: 6px; box-shadow: 0 2px 10px rgba(0,0,0,0.1); display: none; }
+        .loader { color: #888; font-style: italic; }
+    </style>
+</head>
+<body>
+
+<div class="container">
+    <div class="panel">
+        <h1>配置实验条件</h1>
+        
+        <div class="input-group">
+            <label>敲除基因型 (Genotype):</label>
+            <select id="exp-gene">
+                <option value="WT">野生型 (WT)</option>
+                <option value="motA">ΔmotA (鞭毛运动缺陷)</option>
+                <option value="pfkA">ΔpfkA (糖酵解代谢缺陷)</option>
+                <option value="ftsZ">ΔftsZ (细胞分裂缺陷)</option>
+            </select>
+        </div>
+        
+        <div class="input-group">
+            <label>培养温度 (°C) [最适 37°C]:</label>
+            <input type="number" id="exp-temp" value="37.0" step="0.5">
+        </div>
+        
+        <div class="input-group">
+            <label>琼脂浓度 (%) [0.3软 - 1.5硬]:</label>
+            <input type="number" id="exp-agar" value="1.5" step="0.1" min="0.3" max="2.0">
+        </div>
+        
+        <div class="input-group">
+            <label>接种液初始 OD600:</label>
+            <input type="number" id="exp-od" value="1.0" step="0.1">
+        </div>
+        
+        <div class="input-group">
+            <label>静置培养时间 (Hours):</label>
+            <input type="number" id="exp-time" value="24.0" step="1.0">
+        </div>
+        
+        <button onclick="runSimulation()">启动 In Silico 实验</button>
+    </div>
+
+    <div class="panel result-box">
+        <div id="stats-panel" class="stats">
+            <strong>映射计算结果：</strong><br>
+            转换后实际生长速率 (r): <span id="val-r"></span> h⁻¹<br>
+            转换后有效扩散系数 (D): <span id="val-d"></span> μm²/h
+        </div>
+        <div id="loading-text" class="loader">等待输入参数并开始模拟...</div>
+        <img id="sim-image" src="" alt="Simulation Result">
+    </div>
+</div>
+
+<script>
+    async function runSimulation() {
+        // 抓取UI数据
+        const payload = {
+            gene_ko: document.getElementById('exp-gene').value,
+            temp: parseFloat(document.getElementById('exp-temp').value),
+            agar_perc: parseFloat(document.getElementById('exp-agar').value),
+            initial_od: parseFloat(document.getElementById('exp-od').value),
+            time_h: parseFloat(document.getElementById('exp-time').value)
+        };
+        
+        // 界面状态切换
+        document.getElementById('loading-text').style.display = 'block';
+        document.getElementById('loading-text').innerText = '正在运行 Fisher-KPP 方程求解...';
+        document.getElementById('sim-image').style.display = 'none';
+        document.getElementById('stats-panel').style.display = 'none';
+
+        try {
+            // 发送 POST 请求
+            const response = await fetch('http://127.0.0.1:8000/simulate', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify(payload)
+            });
+
+            const data = await response.json();
+
+            if (data.status === 'success') {
+                // 更新隐式参数面板
+                document.getElementById('val-r').innerText = data.calc_r;
+                document.getElementById('val-d').innerText = data.calc_D;
+                document.getElementById('stats-panel').style.display = 'block';
+                
+                // 渲染图像
+                document.getElementById('sim-image').src = 'data:image/gif ;base64,' + data.image;
+                document.getElementById('sim-image').style.display = 'block';
+                document.getElementById('loading-text').style.display = 'none';
+            }
+        } catch (error) {
+            document.getElementById('loading-text').innerText = '请求失败，请确保 FastAPI 后端已在 8000 端口启动。';
+            console.error('Simulation error:', error);
+        }
+    }
+</script>
+
+</body>
+</html>
